@@ -6,6 +6,10 @@ The `clink` tool transforms your CLI into a multi-agent orchestrator. Launch iso
 
 > **CAUTION**: Clink launches real CLI agents with relaxed permission flags (Gemini ships with `--yolo`, Codex with `--dangerously-bypass-approvals-and-sandbox`, Claude with `--permission-mode acceptEdits`) so they can edit files and run tools autonomously via MCP. If that’s more access than you want, remove those flags—the CLI can still open/read files and report findings, it just won’t auto-apply edits. You can also tighten role prompts or system prompts with stop-words/guardrails, or disable clink entirely. Otherwise, keep the shipped presets confined to workspaces you fully trust.
 
+> **Folder sandbox (this fork):** a client whose config has a `sandbox` block (the shipped `agy` and `codex`) can read
+> only the call's `working_directory` and `absolute_file_paths` inside its `deny_read` folders; see the README section
+> "Folder sandbox for reviewers".
+
 ## Why Use Clink (CLI + Link)?
 
 ### Codex-within-Codex: The Ultimate Context Management

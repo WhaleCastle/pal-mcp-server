@@ -71,7 +71,22 @@ clink with cli_name="agy" role="default" to summarize the changes in this module
 
 1. Install the Antigravity CLI and ensure `agy` is on your `PATH` (`which agy`).
 2. Clone this fork and run `./run-server.sh`, then point that machine's `pal` MCP entry at the clone and restart the session.
-3. _(Optional)_ For per-machine workspace directories, drop a `~/.pal/cli_clients/agy.json` override adding `--add-dir <path>` flags — these stay out of the repo so they don't break other servers.
+3. Do not add `--add-dir` for a parent folder such as `~/DevProjects`: the reviewers run with permission prompts skipped, so that would let them read every project. Pass the folder under review per call instead (see "Folder sandbox" below).
+
+### Folder sandbox for reviewers (`agy`, `codex`)
+
+`conf/cli_clients/agy.json` and `codex.json` carry a `sandbox` block. A client with one runs inside a macOS
+`sandbox-exec` profile that denies reading (and writing) everything under each `deny_read` folder, except:
+
+- the call's `working_directory` (the folder under review, for example a clean clone), where the CLI runs, and
+- the files named in the call's `absolute_file_paths` (read only).
+
+Without `working_directory` the CLI runs in an empty temporary folder and can read only the named files.
+A `working_directory` that is, or contains, a `deny_read` folder (or the home folder) is refused. The kernel
+enforces the profile, so it holds for shell commands as well as file tools, although the CLIs skip their own
+permission prompts. `agy` also gets `--no-server`, so its tools never run in a shared server outside the sandbox.
+A `~/.pal/cli_clients/<name>.json` override replaces the shipped file, so keep the `sandbox` block in it.
+On a machine without `sandbox-exec` a sandboxed client refuses to run.
 
 > **Note:** roles use `agy`'s default model (no `--model` override), because the CLI does not expose its model-alias format. Add model-specific roles once the alias values are confirmed.
 

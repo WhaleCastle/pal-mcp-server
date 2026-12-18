@@ -22,6 +22,7 @@ from clink.models import (
     ResolvedCLIClient,
     ResolvedCLIRole,
 )
+from clink.sandbox import expand_root
 from utils.env import get_env
 from utils.file_utils import read_json_file
 
@@ -157,6 +158,12 @@ class ClinkRegistry:
 
         output_to_file = raw.output_to_file
 
+        sandbox_deny_roots: list[Path] | None = None
+        if raw.sandbox is not None:
+            sandbox_deny_roots = [expand_root(entry) for entry in raw.sandbox.deny_read if entry.strip()]
+            if not sandbox_deny_roots:
+                raise RegistryLoadError(f"CLI '{raw.name}' has a sandbox block with no deny_read folders")
+
         return ResolvedCLIClient(
             name=normalized_name,
             executable=executable,
@@ -169,6 +176,7 @@ class ClinkRegistry:
             roles=roles,
             output_to_file=output_to_file,
             working_dir=working_dir,
+            sandbox_deny_roots=sandbox_deny_roots,
         )
 
     def _resolve_executable(
