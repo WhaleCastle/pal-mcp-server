@@ -12,6 +12,18 @@
     "mcp_servers={}"
   ],
   "env": {},
+  "sandbox": {
+    "deny_read": [
+      "~/DevProjects",
+      "~/2nd-brain",
+      "~/.openclaw",
+      "~/clawd",
+      "~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared",
+      "~/Library/Containers/com.tencent.xinWeChat",
+      "~/.ssh",
+      "~/.gnupg"
+    ]
+  },
   "roles": {
     "default": {
       "prompt_path": "systemprompts/clink/default.txt",

@@ -18,6 +18,18 @@ class OutputCaptureConfig(BaseModel):
     )
 
 
+class SandboxConfig(BaseModel):
+    """Folder sandbox for a CLI client (see clink/sandbox.py)."""
+
+    deny_read: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Folders whose contents the CLI may not read or write, except the call's "
+            "working_directory and absolute_file_paths. '~' and $VARS are expanded."
+        ),
+    )
+
+
 class CLIRoleConfig(BaseModel):
     """Role-specific configuration loaded from JSON manifests."""
 
@@ -51,6 +63,7 @@ class CLIClientConfig(BaseModel):
     timeout_seconds: PositiveInt | None = Field(default=None)
     roles: dict[str, CLIRoleConfig] = Field(default_factory=dict)
     output_to_file: OutputCaptureConfig | None = None
+    sandbox: SandboxConfig | None = None
 
     @field_validator("additional_args", mode="before")
     @classmethod
@@ -87,6 +100,7 @@ class ResolvedCLIClient(BaseModel):
     runner: str | None = None
     roles: dict[str, ResolvedCLIRole]
     output_to_file: OutputCaptureConfig | None = None
+    sandbox_deny_roots: list[Path] | None = None
 
     def list_roles(self) -> list[str]:
         return list(self.roles.keys())

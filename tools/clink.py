@@ -26,6 +26,14 @@ MAX_RESPONSE_CHARS = 20_000
 SUMMARY_PATTERN = re.compile(r"<SUMMARY>(.*?)</SUMMARY>", re.IGNORECASE | re.DOTALL)
 
 
+WORKING_DIRECTORY_DESCRIPTION = (
+    "Absolute path of the folder under review (for example a clean clone of the repository). The CLI "
+    "runs there. For CLIs configured with a sandbox it is the only folder inside the protected areas "
+    "the CLI may read, besides the files in absolute_file_paths; when omitted, such a CLI runs in an "
+    "empty temporary folder and may read only those files."
+)
+
+
 class CLinkRequest(BaseModel):
     """Request model for clink tool."""
 
@@ -46,6 +54,7 @@ class CLinkRequest(BaseModel):
         default_factory=list,
         description=COMMON_FIELD_DESCRIPTIONS["images"],
     )
+    working_directory: str | None = Field(default=None, description=WORKING_DIRECTORY_DESCRIPTION)
     continuation_id: str | None = Field(
         default=None,
         description=COMMON_FIELD_DESCRIPTIONS["continuation_id"],
@@ -142,6 +151,7 @@ class CLinkTool(SimpleTool):
             },
             "absolute_file_paths": SchemaBuilder.SIMPLE_FIELD_SCHEMAS["absolute_file_paths"],
             "images": SchemaBuilder.COMMON_FIELD_SCHEMAS["images"],
+            "working_directory": {"type": "string", "description": WORKING_DIRECTORY_DESCRIPTION},
             "continuation_id": SchemaBuilder.COMMON_FIELD_SCHEMAS["continuation_id"],
         }
 
@@ -211,6 +221,7 @@ class CLinkTool(SimpleTool):
                 system_prompt=system_prompt_text if system_prompt_text.strip() else None,
                 files=absolute_file_paths,
                 images=images,
+                working_directory=request.working_directory,
             )
         except CLIAgentError as exc:
             metadata = self._build_error_metadata(client_config, exc)

@@ -16,6 +16,13 @@ from pathlib import Path
 from clink.constants import DEFAULT_STREAM_LIMIT
 from clink.models import ResolvedCLIClient, ResolvedCLIRole
 from clink.parsers import BaseParser, ParsedCLIResponse, ParserError, get_parser
+from clink.sandbox import (
+    SandboxError,
+    build_profile,
+    resolve_allowed_files,
+    validate_working_directory,
+    wrap_command,
+)
 
 logger = logging.getLogger("clink.agent")
 
@@ -51,6 +58,7 @@ class BaseCLIAgent:
         self.client = client
         self._parser: BaseParser = get_parser(client.parser)
         self._logger = logging.getLogger(f"clink.runner.{client.name}")
+        self._sandboxed = False
 
     async def run(
         self,
@@ -60,10 +68,46 @@ class BaseCLIAgent:
         system_prompt: str | None = None,
         files: Sequence[str],
         images: Sequence[str],
+        working_directory: str | None = None,
     ) -> AgentOutput:
-        # Files and images are already embedded into the prompt by the tool; they are
-        # accepted here only to keep parity with SimpleTool callers.
-        _ = (files, images)
+        # Files are passed to the CLI as path references in the prompt; with a sandbox
+        # they are also the only files outside the working directory it may read.
+        _ = images
+        deny_roots = self.client.sandbox_deny_roots
+        self._sandboxed = bool(deny_roots)
+        temp_cwd: str | None = None
+        if deny_roots:
+            try:
+                if working_directory:
+                    work_dir = validate_working_directory(working_directory, deny_roots)
+                else:
+                    temp_cwd = tempfile.mkdtemp(prefix="clink-review-")
+                    work_dir = Path(os.path.realpath(temp_cwd))
+            except SandboxError as exc:
+                raise CLIAgentError(f"CLI '{self.client.name}' refused: {exc}") from exc
+            cwd = str(work_dir)
+        elif working_directory:
+            if not os.path.isabs(working_directory) or not os.path.isdir(working_directory):
+                raise CLIAgentError("working_directory must be an absolute path to an existing folder")
+            cwd = working_directory
+        else:
+            cwd = str(self.client.working_dir) if self.client.working_dir else None
+
+        try:
+            return await self._run_in(role=role, prompt=prompt, system_prompt=system_prompt, files=files, cwd=cwd)
+        finally:
+            if temp_cwd:
+                shutil.rmtree(temp_cwd, ignore_errors=True)
+
+    async def _run_in(
+        self,
+        *,
+        role: ResolvedCLIRole,
+        prompt: str,
+        system_prompt: str | None,
+        files: Sequence[str],
+        cwd: str | None,
+    ) -> AgentOutput:
         # The runner simply executes the configured CLI command for the selected role.
         command = self._build_command(role=role, system_prompt=system_prompt)
         env = self._build_environment()
@@ -78,9 +122,20 @@ class BaseCLIAgent:
             )
         command[0] = resolved_executable
 
+        if self._sandboxed:
+            assert cwd is not None and self.client.sandbox_deny_roots
+            profile = build_profile(
+                self.client.sandbox_deny_roots,
+                allow_dirs=[Path(cwd)],
+                allow_files=resolve_allowed_files(files),
+            )
+            try:
+                command = wrap_command(command, profile)
+            except SandboxError as exc:
+                raise CLIAgentError(str(exc)) from exc
+
         sanitized_command = list(command)
 
-        cwd = str(self.client.working_dir) if self.client.working_dir else None
         limit = DEFAULT_STREAM_LIMIT
 
         stdout_text = ""
